@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Spordex360 - Live Sport & Actus</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* petite animation d'apparition */
+    .fade-in { opacity: 0; transform: translateY(10px); animation: fadeInUp .9s ease forwards; }
+    @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+
+    /* ajustements mineurs pour que les images miniatures tiennent bien */
+    .cards .card img { height: 140px; object-fit: cover; display:block; width:100%; }
+  </style>
+</head>
+<body>
+  <header class="tv-header">
+    <div class="logo">
+      <img src="images/logo-spordex360.png" alt="Spordex360 Logo">
+      <h1>SPORDEX<span>360</span></h1>
+    </div>
+    <nav>
+      <a href="#actus">Actus</a>
+      <a href="#matchs">Matchs</a>
+      <a href="#pronos">Pronostics</a>
+      <a href="#videos">Vidéos</a>
+    </nav>
+  </header>
+
+  <section class="hero-tv">
+    <div class="overlay"></div>
+    <div class="hero-content fade-in">
+      <h2>🎙️ Plongez au cœur du sport en direct</h2>
+      <p>Les scores, les pronostics et les actus du jour sur Spordex360</p>
+      <button onclick="window.location.href='#actus'">Voir les actus</button>
+    </div>
+  </section>
+
+  <!-- ACTUS -->
+  <section id="actus" class="section">
+    <h2>📰 Dernières Actualités</h2>
+    <div id="actus-container" class="cards fade-in"></div>
+  </section>
+
+  <!-- MATCHS A VENIR -->
+  <section id="matchs" class="section">
+    <h2>⚽ Matchs à venir</h2>
+    <div id="matchs-container" class="cards fade-in"></div>
+  </section>
+
+  <!-- PRONOS -->
+  <section id="pronos" class="section">
+    <h2>🎯 Pronostics du jour</h2>
+    <div id="pronos-container" class="cards fade-in"></div>
+  </section>
+
+  <!-- VIDEOS -->
+  <section id="videos" class="section videos">
+    <h2>🎥 Moments forts</h2>
+    <div class="video-grid fade-in">
+      <iframe src="https://www.youtube.com/embed/VuWt_gUCEMg" allowfullscreen></iframe>
+      <iframe src="https://www.youtube.com/embed/ycG8ZfKf87w" allowfullscreen></iframe>
+      <iframe src="https://www.youtube.com/embed/YV6nKrA2WkQ" allowfullscreen></iframe>
+    </div>
+  </section>
+
+  <footer>
+    <p>© 2025 Spordex360 | Le sport en direct 24/7</p>
+  </footer>
+
+<script>
+/*
+  Script : récupère via TheSportsDB (clé 123) et remplit EXACTEMENT 5 éléments
+  - Si l'API ne fournit pas assez d'items, on complète avec des éléments "fallback"
+*/
+
+const apiKey = "123";
+
+const leagues = [
+  { id: 4334, name: "Ligue 1" },
+  { id: 4387, name: "NBA" },
+  { id: 4464, name: "ATP Tennis" }
+];
+
+// contenu de secours pour actus (utilisé si l'API est vide ou insuffisante)
+const fallbackActus = [
+  { img: 'images/foot.jpg', title: 'PSG bat Marseille 3-1', text: 'Ligue 1 - Match spectaculaire au Parc.' },
+  { img: 'images/basket.jpg', title: 'Les Lakers dominent les Warriors', text: 'Performance offensive remarquable.' },
+  { img: 'images/tennis.jpg', title: 'Djokovic impressionne à Paris', text: 'Qualification en demi-finale sans trembler.' },
+  { img: 'images/f1.jpg', title: 'Verstappen en pole à Mexico', text: 'Record de piste et domination continue.' },
+  { img: 'images/rugby.jpg', title: 'Le XV de France se prépare', text: 'Feuilles de match et entraînements intensifs.' }
+];
+
+// contenu de secours pour matchs à venir
+const fallbackMatchs = [
+  { title: 'Barcelone vs Real Madrid', when: 'Samedi 21:00 - Liga' },
+  { title: 'Manchester City vs Arsenal', when: 'Dimanche 18:30 - Premier League' },
+  { title: 'PSG vs Monaco', when: 'Vendredi 20:45 - Ligue 1' },
+  { title: 'Lakers vs Celtics', when: 'Mardi 02:00 - NBA' },
+  { title: 'Djokovic vs Alcaraz', when: 'Jeudi 15:00 - Tournoi ATP' }
+];
+
+// contenu de secours pour pronostics
+const fallbackPronos = [
+  { title: 'PSG vs Monaco', tip: 'PSG favori à 72%' },
+  { title: 'Barcelone vs Real', tip: 'Match nul possible 35%' },
+  { title: 'Man City vs Arsenal', tip: 'Man City favori à 64%' },
+  { title: 'Lakers vs Celtics', tip: 'Lakers favori à 58%' },
+  { title: 'Djokovic vs Alcaraz', tip: 'Djokovic favori à 61%' }
+];
+
+// helper fetch
+async function fetchJson(url) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } catch (err) {
+    console.warn('Fetch error', err, url);
+    return null;
+  }
+}
+
+// récupère jusqu'à limit events combinés depuis plusieurs ligues (passés)
+async function grabPastEvents(limit = 5) {
+  const promises = leagues.map(l => fetchJson(`https://www.thesportsdb.com/api/v1/json/${apiKey}/eventspastleague.php?id=${l.id}`));
+  const results = await Promise.all(promises);
+  let events = [];
+  for (const r of results) {
+    if (r?.events) events = events.concat(r.events);
+  }
+  // trier par date si possible
+  events = events.filter(e => e?.dateEvent).map(e => {
+    e._parsedDate = new Date(e.dateEvent + (e.strTime ? 'T' + e.strTime : 'T00:00:00'));
+    return e;
+  }).sort((a,b) => (b._parsedDate?.getTime()||0) - (a._parsedDate?.getTime()||0));
+  return events.slice(0, limit);
+}
+
+// récupère jusqu'à limit events prochains combinés depuis plusieurs ligues
+async function grabNextEvents(limit = 5) {
+  const promises = leagues.map(l => fetchJson(`https://www.thesportsdb.com/api/v1/json/${apiKey}/eventsnextleague.php?id=${l.id}`));
+  const results = await Promise.all(promises);
+  let events = [];
+  for (const r of results) {
+    if (r?.events) events = events.concat(r.events);
+  }
+  // some events may have dateEvent; sort ascending
+  events = events.filter(e => e?.dateEvent).map(e => {
+    e._parsedDate = new Date(e.dateEvent + (e.strTime ? 'T' + e.strTime : 'T00:00:00'));
+    return e;
+  }).sort((a,b) => (a._parsedDate?.getTime()||0) - (b._parsedDate?.getTime()||0));
+  return events.slice(0, limit);
+}
+
+// construit une carte HTML pour actu venant de l'API
+function makeActuCardFromEvent(e) {
+  const thumb = e.strThumb || 'images/default.jpg';
+  const title = e.strEvent || `${e.strHomeTeam || ''} vs ${e.strAwayTeam || ''}`;
+  const date = e.dateEvent || '';
+  const league = e.strLeague || '';
+  const score = (e.intHomeScore != null || e.intAwayScore != null) ? `${e.intHomeScore ?? '-'} - ${e.intAwayScore ?? '-'}` : '—';
+  const html = document.createElement('div');
+  html.className = 'card';
+  html.innerHTML = `<img src="${thumb}" alt="${escapeHtml(title)}"><h3>${escapeHtml(title)}</h3><p>${escapeHtml(league)} • ${escapeHtml(date)}</p><p><strong>Score :</strong> ${escapeHtml(score)}</p>`;
+  return html;
+}
+
+function makeActuCardFallback(obj) {
+  const html = document.createElement('div');
+  html.className = 'card';
+  html.innerHTML = `<img src="${obj.img}" alt="${escapeHtml(obj.title)}"><h3>${escapeHtml(obj.title)}</h3><p>${escapeHtml(obj.text)}</p>`;
+  return html;
+}
+
+function makeMatchCardFromEvent(e) {
+  const thumb = e.strThumb || 'images/default.jpg';
+  const title = e.strEvent || `${e.strHomeTeam || ''} vs ${e.strAwayTeam || ''}`;
+  const date = e.dateEvent || '';
+  const time = e.strTime || '';
+  const html = document.createElement('div');
+  html.className = 'card';
+  html.innerHTML = `<img src="${thumb}" alt="${escapeHtml(title)}"><h3>${escapeHtml(title)}</h3><p>${escapeHtml(date)}</p><p>${escapeHtml(time)}</p>`;
+  return html;
+}
+
+function makeMatchCardFallback(obj) {
+  const html = document.createElement('div');
+  html.className = 'card';
+  html.innerHTML = `<h3>${escapeHtml(obj.title)}</h3><p>${escapeHtml(obj.when)}</p>`;
+  return html;
+}
+
+function makePronoCardFromEvent(e) {
+  const thumb = e.strThumb || 'images/default.jpg';
+  const title = e.strEvent || `${e.strHomeTeam || ''} vs ${e.strAwayTeam || ''}`;
+  const chance = Math.floor(Math.random()*25)+60;
+  const html = document.createElement('div');
+  html.className = 'card';
+  html.innerHTML = `<img src="${thumb}" alt="${escapeHtml(title)}"><h3>${escapeHtml(title)}</h3><p><strong>Pronostic :</strong> ${escapeHtml(e.strHomeTeam || '')} favori à ${chance}%</p>`;
+  return html;
+}
+
+function makePronoCardFallback(obj) {
+  const html = document.createElement('div');
+  html.className = 'card';
+  html.innerHTML = `<h3>${escapeHtml(obj.title)}</h3><p><strong>Pronostic :</strong> ${escapeHtml(obj.tip)}</p>`;
+  return html;
+}
+
+function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// REMPLISSAGE des sections : on essaie l'API, puis fallback pour compléter jusqu'à 5
+async function fillActus() {
+  const container = document.getElementById('actus-container');
+  container.innerHTML = '';
+  const events = await grabPastEvents(5);
+  for (const e of events) container.appendChild(makeActuCardFromEvent(e));
+  let added = container.children.length;
+  for (let i = added; i < 5; i++) {
+    container.appendChild(makeActuCardFallback(fallbackActus[i % fallbackActus.length]));
+  }
+}
+
+async function fillMatchs() {
+  const container = document.getElementById('matchs-container');
+  container.innerHTML = '';
+  const events = await grabNextEvents(5);
+  for (const e of events) container.appendChild(makeMatchCardFromEvent(e));
+  let added = container.children.length;
+  for (let i = added; i < 5; i++) {
+    container.appendChild(makeMatchCardFallback(fallbackMatchs[i % fallbackMatchs.length]));
+  }
+}
+
+async function fillPronos() {
+  const container = document.getElementById('pronos-container');
+  container.innerHTML = '';
+  const events = await grabNextEvents(5);
+  for (const e of events) container.appendChild(makePronoCardFromEvent(e));
+  let added = container.children.length;
+  for (let i = added; i < 5; i++) {
+    container.appendChild(makePronoCardFallback(fallbackPronos[i % fallbackPronos.length]));
+  }
+}
+
+// run
+document.addEventListener('DOMContentLoaded', () => {
+  fillActus();
+  fillMatchs();
+  fillPronos();
+});
+</script>
+
+</body>
+</html>
